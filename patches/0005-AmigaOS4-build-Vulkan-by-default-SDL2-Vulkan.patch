@@ -1,0 +1,78 @@
+From 0d42276d783c11e8507951a51a03f93df1070937 Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Fri, 27 Nov 2026 21:15:55 +0000
+Subject: [PATCH 5/5] AmigaOS4: build Vulkan by default (SDL2-Vulkan)
+
+SDL2-Vulkan exists to ship the AmigaOS 4 Vulkan support, so its builds
+include it unless VULKAN=0 is given. The earlier commit keeps it opt-in,
+as an upstream change would be.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Makefile.amigaos4             | 6 +++---
+ docs/README-amigaos4.md       | 9 +++++----
+ include/SDL_config_amigaos4.h | 4 ++--
+ 3 files changed, 10 insertions(+), 9 deletions(-)
+
+diff --git a/Makefile.amigaos4 b/Makefile.amigaos4
+index 72d56980ab..09f682beaf 100644
+--- a/Makefile.amigaos4
++++ b/Makefile.amigaos4
+@@ -13,11 +13,11 @@ AMIGADATE = $(shell date +"%-d.%m.%Y")
+ 
+ CFLAGS  = -mcrt=$(CRT) -gstabs -O3 -Wall -Werror -Wshadow -fPIC -fcommon -I./include -D__AMIGADATE__=\"$(AMIGADATE)\"
+ 
+-# Vulkan support is off by default. VULKAN=1 enables it and needs the Vulkan
+-# SDK headers: VULKAN_SDK_INCLUDE lists the directories holding
++# Vulkan support is on by default (VULKAN=0 leaves it out) and needs the
++# Vulkan SDK headers: VULKAN_SDK_INCLUDE lists the directories holding
+ # interfaces/vulkan.h and vulkan/vulkan_core.h (the defaults are their places
+ # in the SDK from Mesa for AmigaOS 4). Run "make clean" after changing VULKAN.
+-VULKAN ?= 0
++VULKAN ?= 1
+ VULKAN_SDK ?= /mesa-sdk
+ VULKAN_SDK_INCLUDE ?= $(VULKAN_SDK)/include/include_h $(VULKAN_SDK)/local/common/include
+ ifeq ($(VULKAN),1)
+diff --git a/docs/README-amigaos4.md b/docs/README-amigaos4.md
+index b656ce5a95..7443622bc1 100755
+--- a/docs/README-amigaos4.md
++++ b/docs/README-amigaos4.md
+@@ -147,15 +147,16 @@ Alternatively you can disable unwanted OpenGL libraries from build config.
+ About Vulkan
+ ================================================================================
+ 
+-Vulkan support is not built by default yet, because the vulkan.library it
+-needs has not been released. Build with:
++Vulkan support is built by default (VULKAN=1) and needs the Vulkan SDK's
++headers:
+ 
+-    make -f Makefile.amigaos4 VULKAN=1 VULKAN_SDK=<path>
++    make -f Makefile.amigaos4 VULKAN_SDK=<path>
+ 
+ where <path> is the SDK from Mesa for AmigaOS 4 (it holds interfaces/vulkan.h
+ in include/include_h and vulkan/vulkan_core.h in local/common/include). For
+ another layout, give the directories as VULKAN_SDK_INCLUDE="<dir> <dir>".
+-Run "make -f Makefile.amigaos4 clean" after changing VULKAN.
++To build without Vulkan, use VULKAN=0. Run "make -f Makefile.amigaos4 clean"
++after changing VULKAN.
+ 
+ Vulkan uses vulkan.library version 1.4 or later (the library's version is the
+ Vulkan API version it provides). Older versions, and other libraries of the
+diff --git a/include/SDL_config_amigaos4.h b/include/SDL_config_amigaos4.h
+index 88b641b2a5..ac93c16c37 100644
+--- a/include/SDL_config_amigaos4.h
++++ b/include/SDL_config_amigaos4.h
+@@ -368,8 +368,8 @@
+ 
+ /* Enable Vulkan support
+  *
+- * Off by default until the vulkan.library it needs is released. Build with
+- * "make -f Makefile.amigaos4 VULKAN=1" to enable it.
++ * Enabled by Makefile.amigaos4 (VULKAN=1, the default). Build with
++ * "make -f Makefile.amigaos4 VULKAN=0" to leave it out.
+  */
+ #ifdef SDL_AMIGAOS4_VULKAN
+ #define SDL_VIDEO_VULKAN 1 /* Vulkan */
+-- 
+2.49.0.windows.1
+

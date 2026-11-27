@@ -1,0 +1,964 @@
+From 6a537de001a01894a6bca1c754a5642a93679cdd Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Fri, 27 Nov 2026 21:07:57 +0000
+Subject: [PATCH 1/5] AmigaOS4: add Vulkan support (off by default)
+
+Vulkan goes through vulkan.library and the VK_AMIGA_surface extension.
+The library is opened only when an application asks for Vulkan, so SDL
+works without it. SDL_os4vulkanlib.c is the only file that includes
+interfaces/vulkan.h, and only it is compiled against the Vulkan SDK.
+
+The loader needs vulkan.library 1.4 or later (the library's version is
+the Vulkan API version it provides) and refuses a library whose "main"
+interface is smaller than expected, since another library of the same
+name publishes a different function table.
+
+A program linked with the Vulkan SDK's libvulkan.a gets its own
+vkGetInstanceProcAddr back from SDL_Vulkan_GetVkGetInstanceProcAddr(),
+so the program and SDL agree on the pointer.
+
+Window re-creation (fullscreen, resizable, bordered) detaches the
+window's Vulkan surfaces before the old window closes and attaches them
+to the new one through vkUpdateAmigaSurfaceAMIGA. Without that function
+the change is refused for a window that has had a surface.
+
+The code is built only with "make -f Makefile.amigaos4 VULKAN=1", until
+the vulkan.library it needs is released.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Makefile.amigaos4                     |  15 ++
+ docs/README-amigaos4.md               |  34 +++
+ include/SDL_config_amigaos4.h         |  10 +-
+ src/video/amigaos4/SDL_os4video.c     |   9 +
+ src/video/amigaos4/SDL_os4vulkan.c    | 367 ++++++++++++++++++++++++++
+ src/video/amigaos4/SDL_os4vulkan.h    |  49 ++++
+ src/video/amigaos4/SDL_os4vulkanlib.c | 134 ++++++++++
+ src/video/amigaos4/SDL_os4vulkanlib.h |  44 +++
+ src/video/amigaos4/SDL_os4window.c    |  83 +++++-
+ src/video/amigaos4/SDL_os4window.h    |   4 +
+ 10 files changed, 743 insertions(+), 6 deletions(-)
+ create mode 100644 src/video/amigaos4/SDL_os4vulkan.c
+ create mode 100644 src/video/amigaos4/SDL_os4vulkan.h
+ create mode 100644 src/video/amigaos4/SDL_os4vulkanlib.c
+ create mode 100644 src/video/amigaos4/SDL_os4vulkanlib.h
+
+diff --git a/Makefile.amigaos4 b/Makefile.amigaos4
+index d5c08bf9d7..72d56980ab 100644
+--- a/Makefile.amigaos4
++++ b/Makefile.amigaos4
+@@ -13,6 +13,21 @@ AMIGADATE = $(shell date +"%-d.%m.%Y")
+ 
+ CFLAGS  = -mcrt=$(CRT) -gstabs -O3 -Wall -Werror -Wshadow -fPIC -fcommon -I./include -D__AMIGADATE__=\"$(AMIGADATE)\"
+ 
++# Vulkan support is off by default. VULKAN=1 enables it and needs the Vulkan
++# SDK headers: VULKAN_SDK_INCLUDE lists the directories holding
++# interfaces/vulkan.h and vulkan/vulkan_core.h (the defaults are their places
++# in the SDK from Mesa for AmigaOS 4). Run "make clean" after changing VULKAN.
++VULKAN ?= 0
++VULKAN_SDK ?= /mesa-sdk
++VULKAN_SDK_INCLUDE ?= $(VULKAN_SDK)/include/include_h $(VULKAN_SDK)/local/common/include
++ifeq ($(VULKAN),1)
++CFLAGS += -DSDL_AMIGAOS4_VULKAN
++
++# Only the file that calls vulkan.library sees the Vulkan SDK: the SDK also
++# carries GL/ headers, which would shadow MiniGL's for every other file.
++src/video/amigaos4/SDL_os4vulkanlib.o: CFLAGS += $(addprefix -I,$(VULKAN_SDK_INCLUDE))
++endif
++
+ TARGET_STATIC  = libSDL2.a
+ TARGET_SHARED  = libSDL2-2.33.so
+ TESTLIB_STATIC = libSDL2_test.a
+diff --git a/docs/README-amigaos4.md b/docs/README-amigaos4.md
+index 8ed0fb07c6..b656ce5a95 100755
+--- a/docs/README-amigaos4.md
++++ b/docs/README-amigaos4.md
+@@ -6,6 +6,7 @@ AmigaOS 4.1 Final Edition
+ MiniGL (optional)
+ OpenGL ES 2.0 (optional)
+ Mesa (optional)
++Vulkan (optional)
+ 
+ ================================================================================
+ Installation
+@@ -142,6 +143,39 @@ headers in separate directories and use preprocessor to include correct ones.
+ 
+ Alternatively you can disable unwanted OpenGL libraries from build config.
+ 
++================================================================================
++About Vulkan
++================================================================================
++
++Vulkan support is not built by default yet, because the vulkan.library it
++needs has not been released. Build with:
++
++    make -f Makefile.amigaos4 VULKAN=1 VULKAN_SDK=<path>
++
++where <path> is the SDK from Mesa for AmigaOS 4 (it holds interfaces/vulkan.h
++in include/include_h and vulkan/vulkan_core.h in local/common/include). For
++another layout, give the directories as VULKAN_SDK_INCLUDE="<dir> <dir>".
++Run "make -f Makefile.amigaos4 clean" after changing VULKAN.
++
++Vulkan uses vulkan.library version 1.4 or later (the library's version is the
++Vulkan API version it provides). Older versions, and other libraries of the
++same name with a different interface, are refused. The library is opened only
++when an application creates an SDL_WINDOW_VULKAN window or calls
++SDL_Vulkan_LoadLibrary(), so SDL works without it.
++
++SDL_Vulkan_GetInstanceExtensions() returns VK_KHR_surface and VK_AMIGA_surface.
++Surfaces are created with SDL_Vulkan_CreateSurface(). A program linked with the
++Vulkan SDK's libvulkan.a gets its own vkGetInstanceProcAddr from
++SDL_Vulkan_GetVkGetInstanceProcAddr().
++
++Changing fullscreen mode, or toggling the resizable or bordered state, closes
++the window and opens a new one. A Vulkan surface follows the window when
++vulkan.library provides vkUpdateAmigaSurfaceAMIGA: the swapchain then becomes
++out of date (VK_ERROR_OUT_OF_DATE_KHR) and the application recreates it, as
++after a resize. With a vulkan.library without it these changes are refused for a
++window that has had a Vulkan surface, because SDL2 can't tell when the
++application destroys it.
++
+ ================================================================================
+ About Joysticks
+ ================================================================================
+diff --git a/include/SDL_config_amigaos4.h b/include/SDL_config_amigaos4.h
+index 6226cfa11c..88b641b2a5 100644
+--- a/include/SDL_config_amigaos4.h
++++ b/include/SDL_config_amigaos4.h
+@@ -366,8 +366,14 @@
+ /* #undef SDL_VIDEO_OPENGL_OSMESA_DYNAMIC */
+ #define SDL_VIDEO_OPENGL_MESA 1
+ 
+-/* Enable Vulkan support */
+-/* #undef SDL_VIDEO_VULKAN */
++/* Enable Vulkan support
++ *
++ * Off by default until the vulkan.library it needs is released. Build with
++ * "make -f Makefile.amigaos4 VULKAN=1" to enable it.
++ */
++#ifdef SDL_AMIGAOS4_VULKAN
++#define SDL_VIDEO_VULKAN 1 /* Vulkan */
++#endif
+ 
+ /* Enable system power support */
+ /* #undef SDL_POWER_LINUX */
+diff --git a/src/video/amigaos4/SDL_os4video.c b/src/video/amigaos4/SDL_os4video.c
+index f95e6214a1..24d8d950e6 100644
+--- a/src/video/amigaos4/SDL_os4video.c
++++ b/src/video/amigaos4/SDL_os4video.c
+@@ -54,6 +54,7 @@
+ #include "SDL_os4keyboard.h"
+ #include "SDL_os4library.h"
+ #include "SDL_os4window.h"
++#include "SDL_os4vulkan.h"
+ 
+ #include "../../main/amigaos4/SDL_os4debug.h"
+ 
+@@ -536,6 +537,14 @@ OS4_SetFunctionPointers(SDL_VideoDevice * device)
+     device->GL_LoadLibrary = OS4_LoadGlLibrary;
+     OS4_SetMiniGLFunctions(device);
+ 
++#if defined(SDL_VIDEO_VULKAN)
++    // Vulkan through vulkan.library and VK_AMIGA_surface (SDL_os4vulkan.c)
++    device->Vulkan_LoadLibrary = OS4_Vulkan_LoadLibrary;
++    device->Vulkan_UnloadLibrary = OS4_Vulkan_UnloadLibrary;
++    device->Vulkan_GetInstanceExtensions = OS4_Vulkan_GetInstanceExtensions;
++    device->Vulkan_CreateSurface = OS4_Vulkan_CreateSurface;
++#endif
++
+     device->PumpEvents = OS4_PumpEvents;
+     device->SuspendScreenSaver = OS4_SuspendScreenSaver;
+ 
+diff --git a/src/video/amigaos4/SDL_os4vulkan.c b/src/video/amigaos4/SDL_os4vulkan.c
+new file mode 100644
+index 0000000000..0a439ae425
+--- /dev/null
++++ b/src/video/amigaos4/SDL_os4vulkan.c
+@@ -0,0 +1,367 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++
++/*
++ * Vulkan surfaces for the AmigaOS 4 video driver, through vulkan.library and
++ * VK_AMIGA_surface: the surface is the inner area of the window's Intuition
++ * window.
++ *
++ * On AmigaOS 4 the Vulkan loader is an AmigaOS shared library rather than an
++ * ELF shared object, and Vulkan presents to Intuition windows through its own
++ * surface extension, so this file implements SDL's Vulkan_* video driver hooks
++ * on top of those. It also keeps a per-window list of the surfaces it
++ * created: the driver closes and reopens the Intuition window to change
++ * fullscreen mode or decorations, and each surface has to be moved to the new
++ * window when that happens.
++ *
++ * The extension is unregistered, so its definitions are restated here from
++ * vulkan/vulkan_amiga.h (the structure type 1099998000 is that header's),
++ * against SDL's bundled Vulkan headers.
++ */
++#include "../../SDL_internal.h"
++
++#if defined(SDL_VIDEO_VULKAN) && defined(SDL_VIDEO_DRIVER_AMIGAOS4)
++
++#include "SDL_os4vulkan.h"
++#include "SDL_os4vulkanlib.h"
++#include "SDL_os4window.h"
++
++#include "../../main/amigaos4/SDL_os4debug.h"
++
++struct Screen;
++struct Window;
++
++#define OS4_VK_AMIGA_SURFACE_EXTENSION_NAME "VK_AMIGA_surface"
++#define OS4_VK_STRUCTURE_TYPE_AMIGA_SURFACE_CREATE_INFO_AMIGA ((VkStructureType)1099998000)
++
++typedef struct
++{
++    VkStructureType sType;
++    const void *pNext;
++    VkFlags flags;
++    struct Screen *pScreen;
++    struct Window *pWindow;
++} OS4_VkAmigaSurfaceCreateInfoAMIGA;
++
++typedef VkResult (VKAPI_PTR *OS4_PFN_vkCreateAmigaSurfaceAMIGA)(
++    VkInstance instance,
++    const OS4_VkAmigaSurfaceCreateInfoAMIGA *pCreateInfo,
++    const VkAllocationCallbacks *pAllocator,
++    VkSurfaceKHR *pSurface);
++
++/* Re-points a surface at another window, or detaches it when pWindow is NULL.
++   It is looked up at run time rather than required, so that a vulkan.library
++   without it still works; windows with a surface then can't be re-created. */
++typedef VkResult (VKAPI_PTR *OS4_PFN_vkUpdateAmigaSurfaceAMIGA)(
++    VkInstance instance,
++    VkSurfaceKHR surface,
++    const OS4_VkAmigaSurfaceCreateInfoAMIGA *pUpdateInfo);
++
++/* Surfaces created through SDL_Vulkan_CreateSurface, per window. SDL2 has no
++   SDL_Vulkan_DestroySurface, so an entry stays until the window is destroyed
++   or vulkan.library says the surface is gone. */
++typedef struct OS4_VulkanSurface
++{
++    VkInstance instance;
++    VkSurfaceKHR surface;
++    OS4_PFN_vkUpdateAmigaSurfaceAMIGA update;
++    struct OS4_VulkanSurface *next;
++} OS4_VulkanSurface;
++
++int
++OS4_Vulkan_LoadLibrary(_THIS, const char *path)
++{
++    VkExtensionProperties *extensions = NULL;
++    Uint32 extensionCount = 0;
++    SDL_bool hasSurfaceExtension = SDL_FALSE;
++    SDL_bool hasAmigaSurfaceExtension = SDL_FALSE;
++    PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
++    Uint32 i;
++    int rc;
++
++    (void)path; /* there is one loader, vulkan.library */
++
++    if (_this->vulkan_config.loader_handle) {
++        return SDL_SetError("Vulkan already loaded");
++    }
++
++    rc = OS4_VulkanLib_Open();
++    if (rc == -1) {
++        return SDL_SetError("vulkan.library version 1 could not be opened");
++    }
++    if (rc == -3) {
++        return SDL_SetError("vulkan.library has an incompatible interface");
++    }
++    if (rc == -4) {
++        return SDL_SetError("vulkan.library is too old (%d.%d needed)",
++                            OS4_VULKANLIB_VERSION, OS4_VULKANLIB_REVISION);
++    }
++    if (rc != 0) {
++        return SDL_SetError("vulkan.library's main interface could not be obtained");
++    }
++
++    /* loader_handle only says "loaded" to SDL; the library is held by
++       SDL_os4vulkanlib.c. */
++    _this->vulkan_config.loader_handle = (void *)1;
++    SDL_strlcpy(_this->vulkan_config.loader_path, "vulkan.library", SDL_arraysize(_this->vulkan_config.loader_path));
++
++    vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)OS4_VulkanLib_GetInstanceProcAddrFunction();
++    _this->vulkan_config.vkGetInstanceProcAddr = (void *)vkGetInstanceProcAddr;
++    _this->vulkan_config.vkEnumerateInstanceExtensionProperties =
++        (void *)vkGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceExtensionProperties");
++    if (!_this->vulkan_config.vkEnumerateInstanceExtensionProperties) {
++        SDL_SetError("vulkan.library does not resolve vkEnumerateInstanceExtensionProperties");
++        goto fail;
++    }
++
++    extensions = SDL_Vulkan_CreateInstanceExtensionsList(
++        (PFN_vkEnumerateInstanceExtensionProperties)_this->vulkan_config.vkEnumerateInstanceExtensionProperties,
++        &extensionCount);
++    if (!extensions) {
++        goto fail;
++    }
++    for (i = 0; i < extensionCount; i++) {
++        if (SDL_strcmp(VK_KHR_SURFACE_EXTENSION_NAME, extensions[i].extensionName) == 0) {
++            hasSurfaceExtension = SDL_TRUE;
++        } else if (SDL_strcmp(OS4_VK_AMIGA_SURFACE_EXTENSION_NAME, extensions[i].extensionName) == 0) {
++            hasAmigaSurfaceExtension = SDL_TRUE;
++        }
++    }
++    SDL_free(extensions);
++
++    /* Fail at load time rather than at surface creation, so that an
++       application finds out from SDL_Vulkan_LoadLibrary() or window creation
++       that this Vulkan can't present to a window. */
++    if (!hasSurfaceExtension) {
++        SDL_SetError("vulkan.library does not implement the " VK_KHR_SURFACE_EXTENSION_NAME " extension");
++        goto fail;
++    }
++    if (!hasAmigaSurfaceExtension) {
++        SDL_SetError("vulkan.library does not implement the " OS4_VK_AMIGA_SURFACE_EXTENSION_NAME " extension");
++        goto fail;
++    }
++
++    dprintf("vulkan.library loaded, " VK_KHR_SURFACE_EXTENSION_NAME " and " OS4_VK_AMIGA_SURFACE_EXTENSION_NAME " offered\n");
++    return 0;
++
++fail:
++    OS4_VulkanLib_Close();
++    _this->vulkan_config.loader_handle = NULL;
++    _this->vulkan_config.vkGetInstanceProcAddr = NULL;
++    _this->vulkan_config.vkEnumerateInstanceExtensionProperties = NULL;
++    return -1;
++}
++
++void
++OS4_Vulkan_UnloadLibrary(_THIS)
++{
++    if (_this->vulkan_config.loader_handle) {
++        OS4_VulkanLib_Close();
++        _this->vulkan_config.loader_handle = NULL;
++        _this->vulkan_config.vkGetInstanceProcAddr = NULL;
++        _this->vulkan_config.vkEnumerateInstanceExtensionProperties = NULL;
++    }
++}
++
++SDL_bool
++OS4_Vulkan_GetInstanceExtensions(_THIS, SDL_Window *window, unsigned *count, const char **names)
++{
++    /* The instance extensions an application must enable for
++       SDL_Vulkan_CreateSurface() to work on this platform */
++    static const char *const extensionsForAmiga[] = {
++        VK_KHR_SURFACE_EXTENSION_NAME,
++        OS4_VK_AMIGA_SURFACE_EXTENSION_NAME
++    };
++
++    (void)window;
++
++    if (!_this->vulkan_config.loader_handle) {
++        SDL_SetError("Vulkan is not loaded");
++        return SDL_FALSE;
++    }
++
++    return SDL_Vulkan_GetInstanceExtensions_Helper(count, names, SDL_arraysize(extensionsForAmiga), extensionsForAmiga);
++}
++
++SDL_bool
++OS4_Vulkan_CreateSurface(_THIS, SDL_Window *window, VkInstance instance, VkSurfaceKHR *surface)
++{
++    SDL_WindowData *data = window ? (SDL_WindowData *)window->driverdata : NULL;
++    PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr =
++        (PFN_vkGetInstanceProcAddr)_this->vulkan_config.vkGetInstanceProcAddr;
++    OS4_PFN_vkCreateAmigaSurfaceAMIGA vkCreateAmigaSurfaceAMIGA;
++    OS4_VkAmigaSurfaceCreateInfoAMIGA createInfo;
++    OS4_VulkanSurface *entry;
++    VkResult result;
++
++    if (!_this->vulkan_config.loader_handle || !vkGetInstanceProcAddr) {
++        SDL_SetError("Vulkan is not loaded");
++        return SDL_FALSE;
++    }
++    if (!data || !data->syswin) {
++        SDL_SetError("The window has no Intuition window to present into");
++        return SDL_FALSE;
++    }
++
++    vkCreateAmigaSurfaceAMIGA =
++        (OS4_PFN_vkCreateAmigaSurfaceAMIGA)vkGetInstanceProcAddr(instance, "vkCreateAmigaSurfaceAMIGA");
++    if (!vkCreateAmigaSurfaceAMIGA) {
++        SDL_SetError(OS4_VK_AMIGA_SURFACE_EXTENSION_NAME " extension is not enabled in the Vulkan instance.");
++        return SDL_FALSE;
++    }
++
++    /* Allocate first, so that a created surface is never left untracked */
++    entry = (OS4_VulkanSurface *)SDL_calloc(1, sizeof(*entry));
++    if (!entry) {
++        SDL_OutOfMemory();
++        return SDL_FALSE;
++    }
++
++    SDL_zero(createInfo);
++    createInfo.sType = OS4_VK_STRUCTURE_TYPE_AMIGA_SURFACE_CREATE_INFO_AMIGA;
++    createInfo.pNext = NULL;
++    createInfo.flags = 0;
++    createInfo.pScreen = NULL; /* the window's own screen */
++    createInfo.pWindow = data->syswin;
++
++    result = vkCreateAmigaSurfaceAMIGA(instance, &createInfo, NULL, surface);
++    if (result != VK_SUCCESS) {
++        SDL_free(entry);
++        SDL_SetError("vkCreateAmigaSurfaceAMIGA failed: %s", SDL_Vulkan_GetResultString(result));
++        return SDL_FALSE;
++    }
++
++    entry->instance = instance;
++    entry->surface = *surface;
++    entry->update = (OS4_PFN_vkUpdateAmigaSurfaceAMIGA)vkGetInstanceProcAddr(instance, "vkUpdateAmigaSurfaceAMIGA");
++    entry->next = (OS4_VulkanSurface *)data->vulkanSurfaces;
++    data->vulkanSurfaces = entry;
++
++    dprintf("Vulkan surface 0x%llx created for Intuition window %p, %s\n",
++        (unsigned long long)*surface, data->syswin,
++        entry->update ? "can follow window re-creation" : "window can't be re-created");
++    return SDL_TRUE;
++}
++
++/* A window can be closed and reopened only if every surface on it can be
++   moved to the new window */
++SDL_bool
++OS4_Vulkan_CanReopenWindow(SDL_Window *window)
++{
++    SDL_WindowData *data = (SDL_WindowData *)window->driverdata;
++    const OS4_VulkanSurface *entry;
++
++    if (!data) {
++        return SDL_TRUE;
++    }
++
++    for (entry = (const OS4_VulkanSurface *)data->vulkanSurfaces; entry; entry = entry->next) {
++        if (!entry->update) {
++            return SDL_FALSE;
++        }
++    }
++
++    return SDL_TRUE;
++}
++
++static void
++OS4_Vulkan_UpdateSurfaces(SDL_Window *window, struct Window *syswin)
++{
++    SDL_WindowData *data = (SDL_WindowData *)window->driverdata;
++    OS4_VulkanSurface **link;
++    OS4_VkAmigaSurfaceCreateInfoAMIGA updateInfo;
++
++    if (!data) {
++        return;
++    }
++
++    SDL_zero(updateInfo);
++    updateInfo.sType = OS4_VK_STRUCTURE_TYPE_AMIGA_SURFACE_CREATE_INFO_AMIGA;
++    updateInfo.pScreen = NULL; /* the window's own screen */
++    updateInfo.pWindow = syswin;
++
++    link = (OS4_VulkanSurface **)&data->vulkanSurfaces;
++
++    while (*link) {
++        OS4_VulkanSurface *entry = *link;
++
++        if (entry->update) {
++            const VkResult result = entry->update(entry->instance, entry->surface, &updateInfo);
++
++            dprintf("Surface 0x%llx %s window %p: %s\n", (unsigned long long)entry->surface,
++                syswin ? "attached to" : "detached from", (void *)syswin,
++                SDL_Vulkan_GetResultString(result));
++
++            if (result == VK_ERROR_SURFACE_LOST_KHR) {
++                /* The application destroyed the surface or its instance;
++                   vulkan.library no longer knows the handle. */
++                *link = entry->next;
++                SDL_free(entry);
++                continue;
++            }
++        }
++
++        link = &entry->next;
++    }
++}
++
++void
++OS4_Vulkan_DetachWindow(SDL_Window *window)
++{
++    OS4_Vulkan_UpdateSurfaces(window, NULL);
++}
++
++void
++OS4_Vulkan_AttachWindow(SDL_Window *window)
++{
++    SDL_WindowData *data = (SDL_WindowData *)window->driverdata;
++
++    if (data && data->syswin) {
++        OS4_Vulkan_UpdateSurfaces(window, data->syswin);
++    }
++}
++
++void
++OS4_Vulkan_FreeWindowSurfaces(SDL_Window *window)
++{
++    SDL_WindowData *data = (SDL_WindowData *)window->driverdata;
++    OS4_VulkanSurface *entry;
++
++    if (!data) {
++        return;
++    }
++
++    entry = (OS4_VulkanSurface *)data->vulkanSurfaces;
++
++    /* Only SDL's bookkeeping is freed here. The surfaces belong to the
++       application, which destroys them itself. */
++    while (entry) {
++        OS4_VulkanSurface *next = entry->next;
++        SDL_free(entry);
++        entry = next;
++    }
++
++    data->vulkanSurfaces = NULL;
++}
++
++#endif /* SDL_VIDEO_VULKAN && SDL_VIDEO_DRIVER_AMIGAOS4 */
++
++/* vi: set ts=4 sw=4 expandtab: */
+diff --git a/src/video/amigaos4/SDL_os4vulkan.h b/src/video/amigaos4/SDL_os4vulkan.h
+new file mode 100644
+index 0000000000..2ee503f09b
+--- /dev/null
++++ b/src/video/amigaos4/SDL_os4vulkan.h
+@@ -0,0 +1,49 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++#ifndef SDL_os4vulkan_h_
++#define SDL_os4vulkan_h_
++
++#include "../../SDL_internal.h"
++#include "../SDL_vulkan_internal.h"
++#include "../SDL_sysvideo.h"
++
++#if defined(SDL_VIDEO_VULKAN) && defined(SDL_VIDEO_DRIVER_AMIGAOS4)
++
++extern int OS4_Vulkan_LoadLibrary(_THIS, const char *path);
++extern void OS4_Vulkan_UnloadLibrary(_THIS);
++extern SDL_bool OS4_Vulkan_GetInstanceExtensions(_THIS, SDL_Window *window, unsigned *count, const char **names);
++extern SDL_bool OS4_Vulkan_CreateSurface(_THIS, SDL_Window *window, VkInstance instance, VkSurfaceKHR *surface);
++
++/* The driver closes and reopens the Intuition window to change screens or
++   window decorations. A Vulkan surface names one window, so it is detached
++   before the old window closes and attached to the new one after it opens.
++   Without vkUpdateAmigaSurfaceAMIGA in vulkan.library a window that has had
++   a surface cannot be reopened. */
++extern SDL_bool OS4_Vulkan_CanReopenWindow(SDL_Window *window);
++extern void OS4_Vulkan_DetachWindow(SDL_Window *window);
++extern void OS4_Vulkan_AttachWindow(SDL_Window *window);
++extern void OS4_Vulkan_FreeWindowSurfaces(SDL_Window *window);
++
++#endif
++
++#endif /* SDL_os4vulkan_h_ */
++
++/* vi: set ts=4 sw=4 expandtab: */
+diff --git a/src/video/amigaos4/SDL_os4vulkanlib.c b/src/video/amigaos4/SDL_os4vulkanlib.c
+new file mode 100644
+index 0000000000..6ed678f85f
+--- /dev/null
++++ b/src/video/amigaos4/SDL_os4vulkanlib.c
+@@ -0,0 +1,134 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++
++/*
++ * The AmigaOS 4 Vulkan loader half: vulkan.library (the Khronos loader in an
++ * AmigaOS library) is opened and its vkGetInstanceProcAddr
++ * interface member is wrapped in a plain C function, which is what SDL hands
++ * an application as vkGetInstanceProcAddr.
++ *
++ * This file is compiled against the Vulkan SDK's headers alone
++ * (interfaces/vulkan.h brings its own vulkan_core.h); SDL_os4vulkan.c is
++ * compiled against SDL's bundled Vulkan headers. The two never meet in one
++ * translation unit, and the only types that cross between them are pointers.
++ */
++#include "SDL_config.h"
++
++#if defined(SDL_VIDEO_DRIVER_AMIGAOS4) && defined(SDL_VIDEO_VULKAN)
++
++#include <proto/exec.h>
++#include <interfaces/vulkan.h>
++
++#include "SDL_os4vulkanlib.h"
++
++static struct Library *os4_vulkan_base = NULL;
++static struct VulkanIFace *os4_ivulkan = NULL;
++
++int
++OS4_VulkanLib_Open(void)
++{
++    if (os4_ivulkan) {
++        return 0;
++    }
++
++    /* Version 1, as the Vulkan SDK's libvulkan.a opens it. */
++    os4_vulkan_base = IExec->OpenLibrary("vulkan.library", 1);
++    if (!os4_vulkan_base) {
++        return -1;
++    }
++
++    /* vulkan.library's version and revision are the Vulkan API version it
++       provides. The interface used here (interfaces/vulkan.h) is the one from
++       version 1.4, and earlier versions have a different function table. */
++    if (os4_vulkan_base->lib_Version == OS4_VULKANLIB_VERSION &&
++        os4_vulkan_base->lib_Revision < OS4_VULKANLIB_REVISION) {
++        IExec->CloseLibrary(os4_vulkan_base);
++        os4_vulkan_base = NULL;
++        return -4;
++    }
++
++    os4_ivulkan = (struct VulkanIFace *)IExec->GetInterface(os4_vulkan_base, "main", 1, NULL);
++    if (!os4_ivulkan) {
++        IExec->CloseLibrary(os4_vulkan_base);
++        os4_vulkan_base = NULL;
++        return -2;
++    }
++
++    /* Other libraries named vulkan.library (VulkanOS4) publish a "main"
++       interface version 1 with a different, shorter function table. Calling
++       through it would land on the wrong function, so it's refused here. */
++    if (os4_ivulkan->Data.PositiveSize < sizeof(struct VulkanIFace)) {
++        OS4_VulkanLib_Close();
++        return -3;
++    }
++
++    return 0;
++}
++
++void
++OS4_VulkanLib_Close(void)
++{
++    if (os4_ivulkan) {
++        IExec->DropInterface((struct Interface *)os4_ivulkan);
++        os4_ivulkan = NULL;
++    }
++
++    if (os4_vulkan_base) {
++        IExec->CloseLibrary(os4_vulkan_base);
++        os4_vulkan_base = NULL;
++    }
++}
++
++/* The interface member passes the interface pointer implicitly (libcall);
++   what it returns is an ordinary C pointer into the loader's trampolines. */
++static PFN_vkVoidFunction VKAPI_CALL
++OS4_VulkanLib_vkGetInstanceProcAddr(VkInstance instance, const char *name)
++{
++    if (!os4_ivulkan) {
++        return NULL;
++    }
++
++    return os4_ivulkan->vkGetInstanceProcAddr(instance, name);
++}
++
++/* A program linked against the Vulkan SDK's libvulkan.a has a
++   vkGetInstanceProcAddr of its own (a forwarder to the same interface
++   member). When it does, SDL hands out that one, so the program and SDL agree
++   on the pointer: FFmpeg's ffplay, built with --enable-vulkan-static, refuses
++   a Vulkan device whose get_proc_addr differs from SDL's. The reference is
++   weak, so it does not pull libvulkan.a into a program that does not use it;
++   then the wrapper above serves. */
++extern VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL
++vkGetInstanceProcAddr(VkInstance instance, const char *pName) __attribute__((weak));
++
++void *
++OS4_VulkanLib_GetInstanceProcAddrFunction(void)
++{
++    if (vkGetInstanceProcAddr) {
++        return (void *)vkGetInstanceProcAddr;
++    }
++
++    return (void *)OS4_VulkanLib_vkGetInstanceProcAddr;
++}
++
++#endif /* SDL_VIDEO_DRIVER_AMIGAOS4 && SDL_VIDEO_VULKAN */
++
++/* vi: set ts=4 sw=4 expandtab: */
+diff --git a/src/video/amigaos4/SDL_os4vulkanlib.h b/src/video/amigaos4/SDL_os4vulkanlib.h
+new file mode 100644
+index 0000000000..22d8238178
+--- /dev/null
++++ b/src/video/amigaos4/SDL_os4vulkanlib.h
+@@ -0,0 +1,44 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++
++/* No Vulkan types here: this header is included from translation units built
++   against two different copies of vulkan_core.h (see SDL_os4vulkanlib.c). */
++#ifndef SDL_os4vulkanlib_h_
++#define SDL_os4vulkanlib_h_
++
++/* The oldest vulkan.library accepted: 1.4 (its version is the Vulkan API
++   version it provides). */
++#define OS4_VULKANLIB_VERSION 1
++#define OS4_VULKANLIB_REVISION 4
++
++/* 0 when vulkan.library is open, -1 when it could not be opened, -2 when its
++   "main" interface could not be obtained, -3 when that interface is not the
++   one expected (another library named vulkan.library), -4 when the library is
++   older than OS4_VULKANLIB_VERSION.OS4_VULKANLIB_REVISION. */
++extern int OS4_VulkanLib_Open(void);
++extern void OS4_VulkanLib_Close(void);
++
++/* A PFN_vkGetInstanceProcAddr, as an untyped pointer. */
++extern void *OS4_VulkanLib_GetInstanceProcAddrFunction(void);
++
++#endif /* SDL_os4vulkanlib_h_ */
++
++/* vi: set ts=4 sw=4 expandtab: */
+diff --git a/src/video/amigaos4/SDL_os4window.c b/src/video/amigaos4/SDL_os4window.c
+index b1f0145c1f..2ad5fd7a66 100644
+--- a/src/video/amigaos4/SDL_os4window.c
++++ b/src/video/amigaos4/SDL_os4window.c
+@@ -37,6 +37,7 @@
+ #include "SDL_os4video.h"
+ #include "SDL_os4shape.h"
+ #include "SDL_os4window.h"
++#include "SDL_os4vulkan.h"
+ #include "SDL_os4modes.h"
+ #include "SDL_os4minigl.h"
+ #include "SDL_os4mouse.h"
+@@ -791,6 +792,13 @@ OS4_CloseWindow(_THIS, SDL_Window * sdlwin)
+     OS4_RemoveMenuObject(_this, data);
+ 
+     if (data->syswin) {
++#ifdef SDL_VIDEO_VULKAN
++        // A Vulkan surface refers to the Intuition window directly. Detach it
++        // before the window closes, so that a present in flight or a later
++        // one doesn't draw into a window that no longer exists.
++        OS4_Vulkan_DetachWindow(sdlwin);
++#endif
++
+         OS4_CloseSystemWindow(_this, SDL_GetDisplayForWindow(sdlwin), data->syswin);
+         data->syswin = NULL;
+ 
+@@ -845,6 +853,26 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
+         }
+     }
+ 
++#ifdef SDL_VIDEO_VULKAN
++    // A mode change closes this window and opens a new one. Refuse it, and
++    // keep the current window, if a Vulkan surface on it can't be moved to
++    // the new window: the application's swapchain would be left presenting to
++    // a closed window.
++    if (data->syswin && !OS4_Vulkan_CanReopenWindow(window)) {
++        dprintf("Window '%s' has a Vulkan surface that can't follow it, mode change refused\n", window->title);
++        SDL_SetError("Vulkan loader can't move the window's surface to another screen");
++
++        // SDL has already changed the fullscreen flags: change them back to
++        // match the window that stays open
++        if (fullscreen) {
++            window->flags &= ~SDL_WINDOW_FULLSCREEN_DESKTOP;
++        } else {
++            window->flags |= SDL_WINDOW_FULLSCREEN;
++        }
++        return;
++    }
++#endif
++
+     if (data->syswin) {
+         dprintf("Mode change detected - closing old window '%s' (%p)\n",
+             window->title, data->syswin);
+@@ -869,6 +897,13 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
+             OS4_UpdateGlWindowPointer(_this, window);
+         }
+ 
++#ifdef SDL_VIDEO_VULKAN
++        // Move the window's Vulkan surfaces to the new window. Their
++        // swapchains become out of date, and the application recreates them
++        // as it does after a resize.
++        OS4_Vulkan_AttachWindow(window);
++#endif
++
+         if (oldWidth && oldHeight) {
+             int width, height;
+ 
+@@ -965,6 +1000,12 @@ OS4_DestroyWindow(_THIS, SDL_Window * window)
+     }
+ #endif
+ 
++#ifdef SDL_VIDEO_VULKAN
++    // Free the list of the window's Vulkan surfaces, which lives in the
++    // window data freed below
++    OS4_Vulkan_FreeWindowSurfaces(window);
++#endif
++
+     SDL_free(data);
+     window->driverdata = NULL;
+ }
+@@ -1224,16 +1265,27 @@ OS4_UniconifyWindow(_THIS, SDL_Window * window)
+     }
+ }
+ 
+-static void
++// Returns SDL_FALSE if the window was left as it was because a Vulkan surface
++// can't follow it to a new window
++static SDL_bool
+ OS4_RecreateWindow(_THIS, SDL_Window * window)
+ {
+     if (window->flags & SDL_WINDOW_FOREIGN) {
+         dprintf("Cannot modify native window '%s'\n", window->title);
+-        return;
++        return SDL_TRUE;
+     }
+ 
+     SDL_WindowData *data = window->driverdata;
+ 
++#ifdef SDL_VIDEO_VULKAN
++    // As for a fullscreen change: keep the current window if a Vulkan surface
++    // on it can't be moved to a new one
++    if (data->syswin && !OS4_Vulkan_CanReopenWindow(window)) {
++        dprintf("Window '%s' has a Vulkan surface that can't follow it, re-creation refused\n", window->title);
++        return SDL_FALSE;
++    }
++#endif
++
+     if (data->syswin) {
+         dprintf("Closing system window '%s' before re-creation\n", window->title);
+         OS4_CloseWindow(_this, window);
+@@ -1250,21 +1302,44 @@ OS4_RecreateWindow(_THIS, SDL_Window * window)
+         if ((window->flags & SDL_WINDOW_OPENGL) && data->glContext && OS4_UpdateGlWindowPointer) {
+             OS4_UpdateGlWindowPointer(_this, window);
+         }
++
++#ifdef SDL_VIDEO_VULKAN
++        // Move the window's Vulkan surfaces to the new window
++        OS4_Vulkan_AttachWindow(window);
++#endif
+     } else {
+         dprintf("Failed to re-create window '%s'\n", window->title);
+     }
++
++    return SDL_TRUE;
+ }
+ 
+ void
+ OS4_SetWindowResizable (_THIS, SDL_Window * window, SDL_bool resizable)
+ {
+-    OS4_RecreateWindow(_this, window);
++    if (!OS4_RecreateWindow(_this, window)) {
++        // The window was kept as it was (a Vulkan surface on it can't move to a
++        // new window), but SDL has already changed the flag: change it back
++        if (resizable) {
++            window->flags &= ~SDL_WINDOW_RESIZABLE;
++        } else {
++            window->flags |= SDL_WINDOW_RESIZABLE;
++        }
++    }
+ }
+ 
+ void
+ OS4_SetWindowBordered(_THIS, SDL_Window * window, SDL_bool bordered)
+ {
+-    OS4_RecreateWindow(_this, window);
++    if (!OS4_RecreateWindow(_this, window)) {
++        // The window was kept as it was (a Vulkan surface on it can't move to a
++        // new window), but SDL has already changed the flag: change it back
++        if (bordered) {
++            window->flags |= SDL_WINDOW_BORDERLESS;
++        } else {
++            window->flags &= ~SDL_WINDOW_BORDERLESS;
++        }
++    }
+ }
+ 
+ void
+diff --git a/src/video/amigaos4/SDL_os4window.h b/src/video/amigaos4/SDL_os4window.h
+index 7e9639081f..b20c064d25 100644
+--- a/src/video/amigaos4/SDL_os4window.h
++++ b/src/video/amigaos4/SDL_os4window.h
+@@ -66,6 +66,10 @@ typedef struct
+     void            * glDrawable;
+ #endif
+ 
++#ifdef SDL_VIDEO_VULKAN
++    void            * vulkanSurfaces; // Surfaces created by SDL_Vulkan_CreateSurface
++#endif
++
+     HitTestInfo       hti;
+ 
+     struct Gadget   * gadget;
+-- 
+2.49.0.windows.1
+

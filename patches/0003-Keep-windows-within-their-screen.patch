@@ -1,0 +1,111 @@
+From b86bacb3de7148f9b9baa68564ea8783eb49fb9f Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Sun, 22 Nov 2026 01:23:54 +0000
+Subject: [PATCH 3/5] Keep windows within their screen
+
+A window larger than its screen can't be seen whole, and its bitmaps may
+not fit in video memory (ffplay sizes its window to the video, 8K
+included). The inner size is kept within the screen and the application
+is told the size and position it got.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/video/amigaos4/SDL_os4window.c | 61 ++++++++++++++++++++++++++++--
+ 1 file changed, 57 insertions(+), 4 deletions(-)
+
+diff --git a/src/video/amigaos4/SDL_os4window.c b/src/video/amigaos4/SDL_os4window.c
+index 2ad5fd7a66..4fce2fdaaa 100644
+--- a/src/video/amigaos4/SDL_os4window.c
++++ b/src/video/amigaos4/SDL_os4window.c
+@@ -327,6 +327,20 @@ OS4_DefineWindowBox(SDL_Window * window, struct Screen * screen, SDL_bool fullsc
+             box->w = screen->Width;
+             box->h = screen->Height;
+         } else {
++            // A window larger than its screen cannot be seen whole, and its
++            // bitmaps may not fit in video memory (an 8K video asks for a
++            // 7680x4320 window). Keep the inner size within the screen, less the
++            // window borders; the caller reports the size the window got.
++            const int maxW = screen->Width - (screen->WBorLeft + screen->WBorRight);
++            const int maxH = screen->Height - (screen->WBorTop + screen->Font->ta_YSize + 1 + screen->WBorBottom);
++
++            if (maxW > 0 && window->windowed.w > maxW) {
++                window->windowed.w = maxW;
++            }
++            if (maxH > 0 && window->windowed.h > maxH) {
++                window->windowed.h = maxH;
++            }
++
+             OS4_CenterWindow(screen, window);
+ 
+             box->x = window->windowed.x;
+@@ -535,6 +549,12 @@ OS4_CreateSystemWindow(_THIS, SDL_Window * window, SDL_VideoDisplay * display)
+ 
+     if (syswin) {
+         dprintf("Window address %p\n", syswin);
++
++        // OS4_DefineWindowBox may have kept the window within the screen;
++        // tell the application the size it got.
++        if (!fullscreen && (box.w != window->w || box.h != window->h)) {
++            SDL_SendWindowEvent(window, SDL_WINDOWEVENT_RESIZED, box.w, box.h);
++        }
+     } else {
+         dprintf("Couldn't create window\n");
+         return NULL;
+@@ -630,17 +650,50 @@ OS4_SetWindowBox(_THIS, SDL_Window * window)
+     SDL_WindowData *data = window->driverdata;
+ 
+     if (data->syswin) {
++        int x = window->x;
++        int y = window->y;
++        int w = window->w;
++        int h = window->h;
++
++        // As in OS4_DefineWindowBox: an application asking for a window
++        // larger than the screen (ffplay sizes its window to the video, 8K
++        // included) gets one that fits, placed on the screen, and is told
++        // the size it got.
++        if (!(window->flags & SDL_WINDOW_FULLSCREEN)) {
++            const struct Screen *screen = data->syswin->WScreen;
++            const int bordersW = data->syswin->BorderLeft + data->syswin->BorderRight;
++            const int bordersH = data->syswin->BorderTop + data->syswin->BorderBottom;
++            const int maxW = screen->Width - bordersW;
++            const int maxH = screen->Height - bordersH;
++
++            if (maxW > 0 && w > maxW) {
++                w = maxW;
++            }
++            if (maxH > 0 && h > maxH) {
++                h = maxH;
++            }
++            x = SDL_clamp(x, 0, SDL_max(0, screen->Width - (w + bordersW)));
++            y = SDL_clamp(y, 0, SDL_max(0, screen->Height - (h + bordersH)));
++        }
++
+         LONG ret = IIntuition->SetWindowAttrs(data->syswin,
+-            WA_Left, window->x,
+-            WA_Top, window->y,
+-            WA_InnerWidth, window->w,
+-            WA_InnerHeight, window->h,
++            WA_Left, x,
++            WA_Top, y,
++            WA_InnerWidth, w,
++            WA_InnerHeight, h,
+             TAG_DONE);
+ 
+         if (ret) {
+             dprintf("SetWindowAttrs() returned %ld\n", ret);
+         }
+ 
++        if (w != window->w || h != window->h) {
++            SDL_SendWindowEvent(window, SDL_WINDOWEVENT_RESIZED, w, h);
++        }
++        if (x != window->x || y != window->y) {
++            SDL_SendWindowEvent(window, SDL_WINDOWEVENT_MOVED, x, y);
++        }
++
+         if (SDL_IsShapedWindow(window)) {
+             OS4_ResizeWindowShape(window);
+         }
+-- 
+2.49.0.windows.1
+

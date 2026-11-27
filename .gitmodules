@@ -1,0 +1,4 @@
+[submodule "SDL"]
+	path = SDL
+	url = https://github.com/AmigaPorts/SDL.git
+	branch = SDL2

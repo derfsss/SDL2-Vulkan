@@ -1,0 +1,77 @@
+From 899d6515e33fb989173b0620dbe05cfed614fa31 Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Sun, 22 Nov 2026 02:45:36 +0000
+Subject: [PATCH 4/5] Report screen mode refresh rates
+
+The refresh rate of every mode was reported as 60 Hz, so modes of the
+same size and depth but different refresh rates were merged, and
+fullscreen could get whichever was listed first (1920x1080 at 120 Hz
+instead of the 60 Hz desktop rate). The rate now comes from the mode's
+pixel clock, scanline length and scanline count (graphics.library
+V54.254), rounded to Hz, with 60 Hz kept when they aren't available.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/video/amigaos4/SDL_os4modes.c | 35 ++++++++++++++++++++++++++++---
+ 1 file changed, 32 insertions(+), 3 deletions(-)
+
+diff --git a/src/video/amigaos4/SDL_os4modes.c b/src/video/amigaos4/SDL_os4modes.c
+index 8d68515235..fe54a0a0c5 100644
+--- a/src/video/amigaos4/SDL_os4modes.c
++++ b/src/video/amigaos4/SDL_os4modes.c
+@@ -30,6 +30,33 @@
+ 
+ #include "../../main/amigaos4/SDL_os4debug.h"
+ 
++// Gets the refresh rate of a mode, rounded to Hz: pixel clock / (pixels per
++// scanline * scanlines). DisplayInfo has PixelClock and HorTotal since
++// graphics.library V54.254; before that they're padding.
++static SDL_bool
++OS4_GetRefreshRate(APTR handle, const struct DisplayInfo *dispinfo, int *refresh_rate)
++{
++    const struct Library *gfxbase = IGraphics->Data.LibBase;
++    struct MonitorInfo mntrinfo;
++    Uint64 total;
++
++    if (gfxbase->lib_Version < 54 || (gfxbase->lib_Version == 54 && gfxbase->lib_Revision < 254)) {
++        return SDL_FALSE;
++    }
++
++    if (!dispinfo->PixelClock || !dispinfo->HorTotal) {
++        return SDL_FALSE;
++    }
++
++    if (!IGraphics->GetDisplayInfoData(handle, (UBYTE *)&mntrinfo, sizeof(mntrinfo), DTAG_MNTR, 0) || !mntrinfo.TotalRows) {
++        return SDL_FALSE;
++    }
++
++    total = (Uint64)dispinfo->HorTotal * mntrinfo.TotalRows;
++    *refresh_rate = (int)(((Uint64)dispinfo->PixelClock + total / 2) / total);
++    return SDL_TRUE;
++}
++
+ static SDL_bool
+ OS4_GetDisplayMode(_THIS, ULONG id, SDL_DisplayMode * mode)
+ {
+@@ -66,13 +93,15 @@ OS4_GetDisplayMode(_THIS, ULONG id, SDL_DisplayMode * mode)
+     data->y = diminfo.Nominal.MinY;
+     mode->w = diminfo.Nominal.MaxX - diminfo.Nominal.MinX + 1;
+     mode->h = diminfo.Nominal.MaxY - diminfo.Nominal.MinY + 1;
+-    mode->refresh_rate = 60; // grab DTAG_MNTR?
++    if (!OS4_GetRefreshRate(handle, &dispinfo, &mode->refresh_rate)) {
++        mode->refresh_rate = 60; // Unknown
++    }
+     mode->format = SDL_PIXELFORMAT_UNKNOWN;
+ 
+     // We are only interested in RTG modes
+     if (dispinfo.PropertyFlags & DIPF_IS_RTG) {
+-        dprintf("RTG mode 0x%lX (%lu): w %d, h %d, bits %u, pixel format %lu\n",
+-                id, id, mode->w, mode->h, diminfo.MaxDepth, dispinfo.PixelFormat);
++        dprintf("RTG mode 0x%lX (%lu): w %d, h %d, bits %u, pixel format %lu, refresh %d Hz\n",
++                id, id, mode->w, mode->h, diminfo.MaxDepth, dispinfo.PixelFormat, mode->refresh_rate);
+ 
+         // TODO: could map PixelFormat to SDL_PIXELFORMAT directly
+         switch (diminfo.MaxDepth) {
+-- 
+2.49.0.windows.1
+

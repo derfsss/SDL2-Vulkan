@@ -1,0 +1,38 @@
+From 0496a6c4feaa645b3176f0250ede32917a4e1f8f Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Sun, 22 Nov 2026 01:23:54 +0000
+Subject: [PATCH 2/5] Fix thread start race
+
+The child can run before CreateNewProcTags() returns: OS4_RunThread reads
+node->thread at once, and OS4_ExitThread removes the node from the children
+list. The node is now complete before the child exists, and the list stays
+locked until the node is on it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/thread/amigaos4/SDL_systhread.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/thread/amigaos4/SDL_systhread.c b/src/thread/amigaos4/SDL_systhread.c
+index 41e27d9c6c..a14878cc66 100644
+--- a/src/thread/amigaos4/SDL_systhread.c
++++ b/src/thread/amigaos4/SDL_systhread.c
+@@ -243,6 +243,15 @@ SDL_SYS_CreateThread(SDL_Thread * thread)
+ 
+     IExec->MutexObtain(control.children.mutex);
+ 
++    // The child can run before CreateNewProcTags returns: OS4_RunThread reads
++    // node->thread at once, and OS4_ExitThread removes the node from the
++    // children list. So the node is complete before the child exists, and the
++    // list stays locked until the node is on it (a child that exits at once
++    // waits in OS4_ExitThread until this function releases the lock).
++    node->thread = thread;
++
++    IExec->MutexObtain(control.children.mutex);
++
+     struct Process* child = IDOS->CreateNewProcTags(
+         NP_Child,       TRUE,
+         NP_Entry,       OS4_RunThread,
+-- 
+2.49.0.windows.1
+
