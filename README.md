@@ -36,8 +36,8 @@ submitted upstream.
   `libvulkan.a` gets its own `vkGetInstanceProcAddr` back from
   `SDL_Vulkan_GetVkGetInstanceProcAddr()`, so the program and SDL agree on the
   pointer (FFmpeg's Vulkan code checks this).
-- Fixes found along the way: a thread start race, windows kept within their
-  screen, and screen mode refresh rates.
+- Fixes found along the way: windows kept within their screen, and screen
+  mode refresh rates.
 
 `vulkan.library` is opened only when an application asks for Vulkan, so a
 program that doesn't use Vulkan runs as before, with or without the library
@@ -103,13 +103,12 @@ More detail is in `docs/README-amigaos4.md` in the patched tree.
 | Patch | Change |
 | --- | --- |
 | 0001 | Vulkan support in the AmigaOS 4 video driver (opt-in) |
-| 0002 | Fix a thread start race |
-| 0003 | Keep windows within their screen |
-| 0004 | Report screen mode refresh rates |
-| 0005 | Build Vulkan by default in this repository |
+| 0002 | Keep windows within their screen |
+| 0003 | Report screen mode refresh rates |
+| 0004 | Build Vulkan by default in this repository |
 
 Patch 0001 leaves Vulkan off unless `VULKAN=1` is given, as an upstream
-change would; 0005 turns it on for this repository.
+change would; 0004 turns it on for this repository.
 
 ## Updating to a newer AmigaPorts/SDL
 
@@ -118,10 +117,15 @@ git -C SDL fetch origin
 git -C SDL checkout origin/SDL2
 ./apply-patches.sh                     # fix any patch that no longer applies
 # after fixing, in build/SDL: git am --continue, then
-git -C build/SDL format-patch -o ../../patches HEAD~5    # 5 = number of patches
+git -C build/SDL format-patch -o ../../patches HEAD~4    # 4 = number of patches
 git add SDL patches
 git commit -m "Update to AmigaPorts/SDL <commit>"
 ```
+
+A patch that still applies may already be upstream in another form: check each
+one against the new base's history before keeping it. (The thread start race
+fix was dropped for this reason: AmigaPorts/SDL `1717f3f685` fixes it, and
+applied on top it took the thread list's lock twice.)
 
 Check the build with and without `VULKAN=0` before committing.
 

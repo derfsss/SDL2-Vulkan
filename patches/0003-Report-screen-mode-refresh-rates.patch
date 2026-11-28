@@ -1,7 +1,7 @@
 From 899d6515e33fb989173b0620dbe05cfed614fa31 Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Sun, 22 Nov 2026 02:45:36 +0000
-Subject: [PATCH 4/5] Report screen mode refresh rates
+Subject: [PATCH 3/4] Report screen mode refresh rates
 
 The refresh rate of every mode was reported as 60 Hz, so modes of the
 same size and depth but different refresh rates were merged, and

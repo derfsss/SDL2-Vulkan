@@ -1,7 +1,7 @@
 From 6a537de001a01894a6bca1c754a5642a93679cdd Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Fri, 27 Nov 2026 21:07:57 +0000
-Subject: [PATCH 1/5] AmigaOS4: add Vulkan support (off by default)
+Subject: [PATCH 1/4] AmigaOS4: add Vulkan support (off by default)
 
 Vulkan goes through vulkan.library and the VK_AMIGA_surface extension.
 The library is opened only when an application asks for Vulkan, so SDL

@@ -1,7 +1,7 @@
 From 0d42276d783c11e8507951a51a03f93df1070937 Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Fri, 27 Nov 2026 21:15:55 +0000
-Subject: [PATCH 5/5] AmigaOS4: build Vulkan by default (SDL2-Vulkan)
+Subject: [PATCH 4/4] AmigaOS4: build Vulkan by default (SDL2-Vulkan)
 
 SDL2-Vulkan exists to ship the AmigaOS 4 Vulkan support, so its builds
 include it unless VULKAN=0 is given. The earlier commit keeps it opt-in,

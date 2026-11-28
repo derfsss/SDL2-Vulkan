@@ -1,7 +1,7 @@
 From b86bacb3de7148f9b9baa68564ea8783eb49fb9f Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Sun, 22 Nov 2026 01:23:54 +0000
-Subject: [PATCH 3/5] Keep windows within their screen
+Subject: [PATCH 2/4] Keep windows within their screen
 
 A window larger than its screen can't be seen whole, and its bitmaps may
 not fit in video memory (ffplay sizes its window to the video, 8K
