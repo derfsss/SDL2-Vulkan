@@ -1,4 +1,4 @@
-From 6a537de001a01894a6bca1c754a5642a93679cdd Mon Sep 17 00:00:00 2001
+From 023406e4f5bd95588d266f4a91f4c536a6134f75 Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Fri, 27 Nov 2026 21:07:57 +0000
 Subject: [PATCH 1/4] AmigaOS4: add Vulkan support (off by default)
@@ -44,7 +44,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 src/video/amigaos4/SDL_os4vulkanlib.h
 
 diff --git a/Makefile.amigaos4 b/Makefile.amigaos4
-index d5c08bf9d7..72d56980ab 100644
+index d5c08bf..72d5698 100644
 --- a/Makefile.amigaos4
 +++ b/Makefile.amigaos4
 @@ -13,6 +13,21 @@ AMIGADATE = $(shell date +"%-d.%m.%Y")
@@ -70,7 +70,7 @@ index d5c08bf9d7..72d56980ab 100644
  TARGET_SHARED  = libSDL2-2.33.so
  TESTLIB_STATIC = libSDL2_test.a
 diff --git a/docs/README-amigaos4.md b/docs/README-amigaos4.md
-index 8ed0fb07c6..b656ce5a95 100755
+index 8ed0fb0..b656ce5 100644
 --- a/docs/README-amigaos4.md
 +++ b/docs/README-amigaos4.md
 @@ -6,6 +6,7 @@ AmigaOS 4.1 Final Edition
@@ -122,7 +122,7 @@ index 8ed0fb07c6..b656ce5a95 100755
  About Joysticks
  ================================================================================
 diff --git a/include/SDL_config_amigaos4.h b/include/SDL_config_amigaos4.h
-index 6226cfa11c..88b641b2a5 100644
+index 6226cfa..88b641b 100644
 --- a/include/SDL_config_amigaos4.h
 +++ b/include/SDL_config_amigaos4.h
 @@ -366,8 +366,14 @@
@@ -143,7 +143,7 @@ index 6226cfa11c..88b641b2a5 100644
  /* Enable system power support */
  /* #undef SDL_POWER_LINUX */
 diff --git a/src/video/amigaos4/SDL_os4video.c b/src/video/amigaos4/SDL_os4video.c
-index f95e6214a1..24d8d950e6 100644
+index 6c9c265..46db574 100644
 --- a/src/video/amigaos4/SDL_os4video.c
 +++ b/src/video/amigaos4/SDL_os4video.c
 @@ -54,6 +54,7 @@
@@ -154,7 +154,7 @@ index f95e6214a1..24d8d950e6 100644
  
  #include "../../main/amigaos4/SDL_os4debug.h"
  
-@@ -536,6 +537,14 @@ OS4_SetFunctionPointers(SDL_VideoDevice * device)
+@@ -529,6 +530,14 @@ OS4_SetFunctionPointers(SDL_VideoDevice * device)
      device->GL_LoadLibrary = OS4_LoadGlLibrary;
      OS4_SetMiniGLFunctions(device);
  
@@ -171,7 +171,7 @@ index f95e6214a1..24d8d950e6 100644
  
 diff --git a/src/video/amigaos4/SDL_os4vulkan.c b/src/video/amigaos4/SDL_os4vulkan.c
 new file mode 100644
-index 0000000000..0a439ae425
+index 0000000..0a439ae
 --- /dev/null
 +++ b/src/video/amigaos4/SDL_os4vulkan.c
 @@ -0,0 +1,367 @@
@@ -544,7 +544,7 @@ index 0000000000..0a439ae425
 +/* vi: set ts=4 sw=4 expandtab: */
 diff --git a/src/video/amigaos4/SDL_os4vulkan.h b/src/video/amigaos4/SDL_os4vulkan.h
 new file mode 100644
-index 0000000000..2ee503f09b
+index 0000000..2ee503f
 --- /dev/null
 +++ b/src/video/amigaos4/SDL_os4vulkan.h
 @@ -0,0 +1,49 @@
@@ -599,7 +599,7 @@ index 0000000000..2ee503f09b
 +/* vi: set ts=4 sw=4 expandtab: */
 diff --git a/src/video/amigaos4/SDL_os4vulkanlib.c b/src/video/amigaos4/SDL_os4vulkanlib.c
 new file mode 100644
-index 0000000000..6ed678f85f
+index 0000000..6ed678f
 --- /dev/null
 +++ b/src/video/amigaos4/SDL_os4vulkanlib.c
 @@ -0,0 +1,134 @@
@@ -739,7 +739,7 @@ index 0000000000..6ed678f85f
 +/* vi: set ts=4 sw=4 expandtab: */
 diff --git a/src/video/amigaos4/SDL_os4vulkanlib.h b/src/video/amigaos4/SDL_os4vulkanlib.h
 new file mode 100644
-index 0000000000..22d8238178
+index 0000000..22d8238
 --- /dev/null
 +++ b/src/video/amigaos4/SDL_os4vulkanlib.h
 @@ -0,0 +1,44 @@
@@ -788,10 +788,10 @@ index 0000000000..22d8238178
 +
 +/* vi: set ts=4 sw=4 expandtab: */
 diff --git a/src/video/amigaos4/SDL_os4window.c b/src/video/amigaos4/SDL_os4window.c
-index b1f0145c1f..2ad5fd7a66 100644
+index 7b6d6dd..ec4562a 100644
 --- a/src/video/amigaos4/SDL_os4window.c
 +++ b/src/video/amigaos4/SDL_os4window.c
-@@ -37,6 +37,7 @@
+@@ -35,6 +35,7 @@
  #include "SDL_os4video.h"
  #include "SDL_os4shape.h"
  #include "SDL_os4window.h"
@@ -799,7 +799,7 @@ index b1f0145c1f..2ad5fd7a66 100644
  #include "SDL_os4modes.h"
  #include "SDL_os4minigl.h"
  #include "SDL_os4mouse.h"
-@@ -791,6 +792,13 @@ OS4_CloseWindow(_THIS, SDL_Window * sdlwin)
+@@ -795,6 +796,13 @@ OS4_CloseWindow(_THIS, SDL_Window * sdlwin)
      OS4_RemoveMenuObject(_this, data);
  
      if (data->syswin) {
@@ -813,7 +813,7 @@ index b1f0145c1f..2ad5fd7a66 100644
          OS4_CloseSystemWindow(_this, SDL_GetDisplayForWindow(sdlwin), data->syswin);
          data->syswin = NULL;
  
-@@ -845,6 +853,26 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
+@@ -849,6 +857,26 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
          }
      }
  
@@ -840,7 +840,7 @@ index b1f0145c1f..2ad5fd7a66 100644
      if (data->syswin) {
          dprintf("Mode change detected - closing old window '%s' (%p)\n",
              window->title, data->syswin);
-@@ -869,6 +897,13 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
+@@ -873,6 +901,13 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
              OS4_UpdateGlWindowPointer(_this, window);
          }
  
@@ -854,7 +854,7 @@ index b1f0145c1f..2ad5fd7a66 100644
          if (oldWidth && oldHeight) {
              int width, height;
  
-@@ -965,6 +1000,12 @@ OS4_DestroyWindow(_THIS, SDL_Window * window)
+@@ -969,6 +1004,12 @@ OS4_DestroyWindow(_THIS, SDL_Window * window)
      }
  #endif
  
@@ -867,7 +867,7 @@ index b1f0145c1f..2ad5fd7a66 100644
      SDL_free(data);
      window->driverdata = NULL;
  }
-@@ -1224,16 +1265,27 @@ OS4_UniconifyWindow(_THIS, SDL_Window * window)
+@@ -1228,16 +1269,27 @@ OS4_UniconifyWindow(_THIS, SDL_Window * window)
      }
  }
  
@@ -897,7 +897,7 @@ index b1f0145c1f..2ad5fd7a66 100644
      if (data->syswin) {
          dprintf("Closing system window '%s' before re-creation\n", window->title);
          OS4_CloseWindow(_this, window);
-@@ -1250,21 +1302,44 @@ OS4_RecreateWindow(_THIS, SDL_Window * window)
+@@ -1254,21 +1306,44 @@ OS4_RecreateWindow(_THIS, SDL_Window * window)
          if ((window->flags & SDL_WINDOW_OPENGL) && data->glContext && OS4_UpdateGlWindowPointer) {
              OS4_UpdateGlWindowPointer(_this, window);
          }
@@ -945,7 +945,7 @@ index b1f0145c1f..2ad5fd7a66 100644
  
  void
 diff --git a/src/video/amigaos4/SDL_os4window.h b/src/video/amigaos4/SDL_os4window.h
-index 7e9639081f..b20c064d25 100644
+index 7e96390..b20c064 100644
 --- a/src/video/amigaos4/SDL_os4window.h
 +++ b/src/video/amigaos4/SDL_os4window.h
 @@ -66,6 +66,10 @@ typedef struct

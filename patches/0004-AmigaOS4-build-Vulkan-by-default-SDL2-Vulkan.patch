@@ -1,4 +1,4 @@
-From 0d42276d783c11e8507951a51a03f93df1070937 Mon Sep 17 00:00:00 2001
+From 91db47ec76545ffd37808edda409a8aae3f7bb42 Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Fri, 27 Nov 2026 21:15:55 +0000
 Subject: [PATCH 4/4] AmigaOS4: build Vulkan by default (SDL2-Vulkan)
@@ -15,7 +15,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 10 insertions(+), 9 deletions(-)
 
 diff --git a/Makefile.amigaos4 b/Makefile.amigaos4
-index 72d56980ab..09f682beaf 100644
+index 72d5698..09f682b 100644
 --- a/Makefile.amigaos4
 +++ b/Makefile.amigaos4
 @@ -13,11 +13,11 @@ AMIGADATE = $(shell date +"%-d.%m.%Y")
@@ -34,7 +34,7 @@ index 72d56980ab..09f682beaf 100644
  VULKAN_SDK_INCLUDE ?= $(VULKAN_SDK)/include/include_h $(VULKAN_SDK)/local/common/include
  ifeq ($(VULKAN),1)
 diff --git a/docs/README-amigaos4.md b/docs/README-amigaos4.md
-index b656ce5a95..7443622bc1 100755
+index b656ce5..7443622 100644
 --- a/docs/README-amigaos4.md
 +++ b/docs/README-amigaos4.md
 @@ -147,15 +147,16 @@ Alternatively you can disable unwanted OpenGL libraries from build config.
@@ -59,7 +59,7 @@ index b656ce5a95..7443622bc1 100755
  Vulkan uses vulkan.library version 1.4 or later (the library's version is the
  Vulkan API version it provides). Older versions, and other libraries of the
 diff --git a/include/SDL_config_amigaos4.h b/include/SDL_config_amigaos4.h
-index 88b641b2a5..ac93c16c37 100644
+index 88b641b..ac93c16 100644
 --- a/include/SDL_config_amigaos4.h
 +++ b/include/SDL_config_amigaos4.h
 @@ -368,8 +368,8 @@
