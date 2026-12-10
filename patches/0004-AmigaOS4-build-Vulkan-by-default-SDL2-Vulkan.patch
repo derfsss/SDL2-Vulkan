@@ -1,4 +1,4 @@
-From 91db47ec76545ffd37808edda409a8aae3f7bb42 Mon Sep 17 00:00:00 2001
+From 896b632c1d7bdb54d99b4394b9e9c935bda20ba2 Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Fri, 27 Nov 2026 21:15:55 +0000
 Subject: [PATCH 4/4] AmigaOS4: build Vulkan by default (SDL2-Vulkan)
@@ -34,12 +34,12 @@ index 72d5698..09f682b 100644
  VULKAN_SDK_INCLUDE ?= $(VULKAN_SDK)/include/include_h $(VULKAN_SDK)/local/common/include
  ifeq ($(VULKAN),1)
 diff --git a/docs/README-amigaos4.md b/docs/README-amigaos4.md
-index b656ce5..7443622 100644
+index 3afb527..6d4b282 100644
 --- a/docs/README-amigaos4.md
 +++ b/docs/README-amigaos4.md
-@@ -147,15 +147,16 @@ Alternatively you can disable unwanted OpenGL libraries from build config.
- About Vulkan
- ================================================================================
+@@ -131,15 +131,16 @@ Alternatively you can disable unwanted OpenGL libraries from build config.
+ 
+ ## About Vulkan
  
 -Vulkan support is not built by default yet, because the vulkan.library it
 -needs has not been released. Build with:

@@ -1,4 +1,4 @@
-From 50d89fa597c4e0e211aab46e46ebf6b05ecab7d3 Mon Sep 17 00:00:00 2001
+From 32477f27f164e7418f5e002e501f4577dc6a1480 Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Sun, 22 Nov 2026 01:23:54 +0000
 Subject: [PATCH 2/4] Keep windows within their screen
@@ -14,10 +14,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 57 insertions(+), 4 deletions(-)
 
 diff --git a/src/video/amigaos4/SDL_os4window.c b/src/video/amigaos4/SDL_os4window.c
-index ec4562a..d172581 100644
+index 85aed3c..7764c8c 100644
 --- a/src/video/amigaos4/SDL_os4window.c
 +++ b/src/video/amigaos4/SDL_os4window.c
-@@ -325,6 +325,20 @@ OS4_DefineWindowBox(SDL_Window * window, struct Screen * screen, SDL_bool fullsc
+@@ -320,6 +320,20 @@ OS4_DefineWindowBox(SDL_Window *window, struct Screen *screen, SDL_bool fullscre
              box->w = screen->Width;
              box->h = screen->Height;
          } else {
@@ -38,7 +38,7 @@ index ec4562a..d172581 100644
              OS4_CenterWindow(screen, window);
  
              box->x = window->windowed.x;
-@@ -533,6 +547,12 @@ OS4_CreateSystemWindow(_THIS, SDL_Window * window, SDL_VideoDisplay * display)
+@@ -532,6 +546,12 @@ OS4_CreateSystemWindow(_THIS, SDL_Window *window, SDL_VideoDisplay *display)
  
      if (syswin) {
          dprintf("Window address %p\n", syswin);
@@ -51,7 +51,7 @@ index ec4562a..d172581 100644
      } else {
          dprintf("Couldn't create window\n");
          return NULL;
-@@ -634,17 +654,50 @@ OS4_SetWindowBox(_THIS, SDL_Window * window)
+@@ -629,17 +649,50 @@ void OS4_SetWindowBox(_THIS, SDL_Window *window)
      SDL_WindowData *data = window->driverdata;
  
      if (data->syswin) {
@@ -82,15 +82,15 @@ index ec4562a..d172581 100644
 +        }
 +
          LONG ret = IIntuition->SetWindowAttrs(data->syswin,
--            WA_Left, window->x,
--            WA_Top, window->y,
--            WA_InnerWidth, window->w,
--            WA_InnerHeight, window->h,
-+            WA_Left, x,
-+            WA_Top, y,
-+            WA_InnerWidth, w,
-+            WA_InnerHeight, h,
-             TAG_DONE);
+-                                              WA_Left, window->x,
+-                                              WA_Top, window->y,
+-                                              WA_InnerWidth, window->w,
+-                                              WA_InnerHeight, window->h,
++                                              WA_Left, x,
++                                              WA_Top, y,
++                                              WA_InnerWidth, w,
++                                              WA_InnerHeight, h,
+                                               TAG_DONE);
  
          if (ret) {
              dprintf("SetWindowAttrs() returned %ld\n", ret);

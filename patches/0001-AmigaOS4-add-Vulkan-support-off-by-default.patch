@@ -1,4 +1,4 @@
-From 023406e4f5bd95588d266f4a91f4c536a6134f75 Mon Sep 17 00:00:00 2001
+From c72530d9b51d42a04ed81f60d069e00eba6d472f Mon Sep 17 00:00:00 2001
 From: Richard Gibbs <rich_gibbs@hotmail.com>
 Date: Fri, 27 Nov 2026 21:07:57 +0000
 Subject: [PATCH 1/4] AmigaOS4: add Vulkan support (off by default)
@@ -28,7 +28,7 @@ the vulkan.library it needs is released.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  Makefile.amigaos4                     |  15 ++
- docs/README-amigaos4.md               |  34 +++
+ docs/README-amigaos4.md               |  32 +++
  include/SDL_config_amigaos4.h         |  10 +-
  src/video/amigaos4/SDL_os4video.c     |   9 +
  src/video/amigaos4/SDL_os4vulkan.c    | 367 ++++++++++++++++++++++++++
@@ -37,7 +37,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/video/amigaos4/SDL_os4vulkanlib.h |  44 +++
  src/video/amigaos4/SDL_os4window.c    |  83 +++++-
  src/video/amigaos4/SDL_os4window.h    |   4 +
- 10 files changed, 743 insertions(+), 6 deletions(-)
+ 10 files changed, 741 insertions(+), 6 deletions(-)
  create mode 100644 src/video/amigaos4/SDL_os4vulkan.c
  create mode 100644 src/video/amigaos4/SDL_os4vulkan.h
  create mode 100644 src/video/amigaos4/SDL_os4vulkanlib.c
@@ -70,24 +70,22 @@ index d5c08bf..72d5698 100644
  TARGET_SHARED  = libSDL2-2.33.so
  TESTLIB_STATIC = libSDL2_test.a
 diff --git a/docs/README-amigaos4.md b/docs/README-amigaos4.md
-index 8ed0fb0..b656ce5 100644
+index 03379ab..3afb527 100644
 --- a/docs/README-amigaos4.md
 +++ b/docs/README-amigaos4.md
-@@ -6,6 +6,7 @@ AmigaOS 4.1 Final Edition
- MiniGL (optional)
- OpenGL ES 2.0 (optional)
- Mesa (optional)
-+Vulkan (optional)
+@@ -6,6 +6,7 @@
+     MiniGL (optional)
+     OpenGL ES 2.0 (optional)
+     Mesa (optional)
++    Vulkan (optional)
  
- ================================================================================
- Installation
-@@ -142,6 +143,39 @@ headers in separate directories and use preprocessor to include correct ones.
+ ## Installation
+ 
+@@ -128,6 +129,37 @@ headers in separate directories and use preprocessor to include correct ones.
  
  Alternatively you can disable unwanted OpenGL libraries from build config.
  
-+================================================================================
-+About Vulkan
-+================================================================================
++## About Vulkan
 +
 +Vulkan support is not built by default yet, because the vulkan.library it
 +needs has not been released. Build with:
@@ -118,9 +116,9 @@ index 8ed0fb0..b656ce5 100644
 +window that has had a Vulkan surface, because SDL2 can't tell when the
 +application destroys it.
 +
- ================================================================================
- About Joysticks
- ================================================================================
+ ## Joysticks and gamepads
+ 
+ AmigaInput-compatible joysticks can be used with SDL2. In addition to legacy
 diff --git a/include/SDL_config_amigaos4.h b/include/SDL_config_amigaos4.h
 index 6226cfa..88b641b 100644
 --- a/include/SDL_config_amigaos4.h
@@ -143,7 +141,7 @@ index 6226cfa..88b641b 100644
  /* Enable system power support */
  /* #undef SDL_POWER_LINUX */
 diff --git a/src/video/amigaos4/SDL_os4video.c b/src/video/amigaos4/SDL_os4video.c
-index 6c9c265..46db574 100644
+index 08366fc..135508d 100644
 --- a/src/video/amigaos4/SDL_os4video.c
 +++ b/src/video/amigaos4/SDL_os4video.c
 @@ -54,6 +54,7 @@
@@ -154,7 +152,7 @@ index 6c9c265..46db574 100644
  
  #include "../../main/amigaos4/SDL_os4debug.h"
  
-@@ -529,6 +530,14 @@ OS4_SetFunctionPointers(SDL_VideoDevice * device)
+@@ -527,6 +528,14 @@ OS4_SetFunctionPointers(SDL_VideoDevice *device)
      device->GL_LoadLibrary = OS4_LoadGlLibrary;
      OS4_SetMiniGLFunctions(device);
  
@@ -788,7 +786,7 @@ index 0000000..22d8238
 +
 +/* vi: set ts=4 sw=4 expandtab: */
 diff --git a/src/video/amigaos4/SDL_os4window.c b/src/video/amigaos4/SDL_os4window.c
-index 7b6d6dd..ec4562a 100644
+index b8c08a6..85aed3c 100644
 --- a/src/video/amigaos4/SDL_os4window.c
 +++ b/src/video/amigaos4/SDL_os4window.c
 @@ -35,6 +35,7 @@
@@ -799,7 +797,7 @@ index 7b6d6dd..ec4562a 100644
  #include "SDL_os4modes.h"
  #include "SDL_os4minigl.h"
  #include "SDL_os4mouse.h"
-@@ -795,6 +796,13 @@ OS4_CloseWindow(_THIS, SDL_Window * sdlwin)
+@@ -785,6 +786,13 @@ OS4_CloseWindow(_THIS, SDL_Window *sdlwin)
      OS4_RemoveMenuObject(_this, data);
  
      if (data->syswin) {
@@ -813,7 +811,7 @@ index 7b6d6dd..ec4562a 100644
          OS4_CloseSystemWindow(_this, SDL_GetDisplayForWindow(sdlwin), data->syswin);
          data->syswin = NULL;
  
-@@ -849,6 +857,26 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
+@@ -838,6 +846,26 @@ void OS4_SetWindowFullscreen(_THIS, SDL_Window *window, SDL_VideoDisplay *displa
          }
      }
  
@@ -839,8 +837,8 @@ index 7b6d6dd..ec4562a 100644
 +
      if (data->syswin) {
          dprintf("Mode change detected - closing old window '%s' (%p)\n",
-             window->title, data->syswin);
-@@ -873,6 +901,13 @@ OS4_SetWindowFullscreen(_THIS, SDL_Window * window, SDL_VideoDisplay * display,
+                 window->title, data->syswin);
+@@ -862,6 +890,13 @@ void OS4_SetWindowFullscreen(_THIS, SDL_Window *window, SDL_VideoDisplay *displa
              OS4_UpdateGlWindowPointer(_this, window);
          }
  
@@ -854,7 +852,7 @@ index 7b6d6dd..ec4562a 100644
          if (oldWidth && oldHeight) {
              int width, height;
  
-@@ -969,6 +1004,12 @@ OS4_DestroyWindow(_THIS, SDL_Window * window)
+@@ -955,6 +990,12 @@ void OS4_DestroyWindow(_THIS, SDL_Window *window)
      }
  #endif
  
@@ -867,7 +865,7 @@ index 7b6d6dd..ec4562a 100644
      SDL_free(data);
      window->driverdata = NULL;
  }
-@@ -1228,16 +1269,27 @@ OS4_UniconifyWindow(_THIS, SDL_Window * window)
+@@ -1205,16 +1246,27 @@ void OS4_UniconifyWindow(_THIS, SDL_Window *window)
      }
  }
  
@@ -875,7 +873,7 @@ index 7b6d6dd..ec4562a 100644
 +// Returns SDL_FALSE if the window was left as it was because a Vulkan surface
 +// can't follow it to a new window
 +static SDL_bool
- OS4_RecreateWindow(_THIS, SDL_Window * window)
+ OS4_RecreateWindow(_THIS, SDL_Window *window)
  {
      if (window->flags & SDL_WINDOW_FOREIGN) {
          dprintf("Cannot modify native window '%s'\n", window->title);
@@ -897,7 +895,7 @@ index 7b6d6dd..ec4562a 100644
      if (data->syswin) {
          dprintf("Closing system window '%s' before re-creation\n", window->title);
          OS4_CloseWindow(_this, window);
-@@ -1254,21 +1306,44 @@ OS4_RecreateWindow(_THIS, SDL_Window * window)
+@@ -1231,19 +1283,42 @@ OS4_RecreateWindow(_THIS, SDL_Window *window)
          if ((window->flags & SDL_WINDOW_OPENGL) && data->glContext && OS4_UpdateGlWindowPointer) {
              OS4_UpdateGlWindowPointer(_this, window);
          }
@@ -913,8 +911,7 @@ index 7b6d6dd..ec4562a 100644
 +    return SDL_TRUE;
  }
  
- void
- OS4_SetWindowResizable (_THIS, SDL_Window * window, SDL_bool resizable)
+ void OS4_SetWindowResizable(_THIS, SDL_Window *window, SDL_bool resizable)
  {
 -    OS4_RecreateWindow(_this, window);
 +    if (!OS4_RecreateWindow(_this, window)) {
@@ -928,8 +925,7 @@ index 7b6d6dd..ec4562a 100644
 +    }
  }
  
- void
- OS4_SetWindowBordered(_THIS, SDL_Window * window, SDL_bool bordered)
+ void OS4_SetWindowBordered(_THIS, SDL_Window *window, SDL_bool bordered)
  {
 -    OS4_RecreateWindow(_this, window);
 +    if (!OS4_RecreateWindow(_this, window)) {
@@ -943,22 +939,22 @@ index 7b6d6dd..ec4562a 100644
 +    }
  }
  
- void
+ void OS4_SetWindowAlwaysOnTop(_THIS, SDL_Window *window, SDL_bool on_top)
 diff --git a/src/video/amigaos4/SDL_os4window.h b/src/video/amigaos4/SDL_os4window.h
-index 7e96390..b20c064 100644
+index 6fcfc53..6147444 100644
 --- a/src/video/amigaos4/SDL_os4window.h
 +++ b/src/video/amigaos4/SDL_os4window.h
-@@ -66,6 +66,10 @@ typedef struct
-     void            * glDrawable;
+@@ -67,6 +67,10 @@ typedef struct
+     void *glDrawable;
  #endif
  
 +#ifdef SDL_VIDEO_VULKAN
-+    void            * vulkanSurfaces; // Surfaces created by SDL_Vulkan_CreateSurface
++    void *vulkanSurfaces; // Surfaces created by SDL_Vulkan_CreateSurface
 +#endif
 +
-     HitTestInfo       hti;
+     HitTestInfo hti;
  
-     struct Gadget   * gadget;
+     struct Gadget *gadget;
 -- 
 2.49.0.windows.1
 
