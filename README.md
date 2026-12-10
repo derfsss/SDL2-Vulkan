@@ -56,8 +56,8 @@ installed.
 
 - Docker with the `walkero/amigagccondocker:os4-gcc15` image (adtools GCC 15,
   newlib).
-- The SDK from Mesa for AmigaOS 4 (`interfaces/vulkan.h` and Mesa's GL
-  headers).
+- The Vulkan SDK for AmigaOS 4 (`interfaces/vulkan.h`). The image's SDK
+  already carries the GL headers.
 
 ## Building
 
@@ -65,7 +65,7 @@ installed.
 git clone --recurse-submodules https://github.com/derfsss/SDL2-Vulkan.git
 cd SDL2-Vulkan
 ./apply-patches.sh                     # creates build/SDL
-docker run --rm -v "$PWD":/src -v <Mesa SDK>:/sdk:ro \
+docker run --rm -v "$PWD":/src -v <Vulkan SDK>:/sdk:ro \
     walkero/amigagccondocker:os4-gcc15 sh /src/build.sh
 ```
 

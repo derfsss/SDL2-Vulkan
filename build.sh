@@ -2,11 +2,12 @@
 # Builds libSDL2.a and libSDL2_test.a from the patched tree, inside the
 # walkero/amigagccondocker:os4-gcc15 image:
 #
-#   docker run --rm -v <this repo>:/src -v <Mesa SDK>:/sdk:ro \
+#   docker run --rm -v <this repo>:/src -v <Vulkan SDK>:/sdk:ro \
 #       walkero/amigagccondocker:os4-gcc15 sh /src/build.sh [options]
 #
-# <Mesa SDK> is the SDK from Mesa for AmigaOS 4 (the directory holding
-# include/include_h/interfaces/vulkan.h and local/common/include/Mesa).
+# <Vulkan SDK> is the Vulkan SDK for AmigaOS 4 (the directory holding
+# include/include_h/interfaces/vulkan.h). Mesa's GL headers come from the
+# image's own SDK.
 # DEBUG=1 adds SDL's debug output (-DDEBUG); other arguments go to make,
 # e.g. VULKAN=0.
 # Results land in build/out.
@@ -47,10 +48,10 @@ cp "$C4/interfaces/ogles2.h" /tmp/inc/interfaces/
 cp -r "$C4/ogles2/." /tmp/inc/ogles2/
 
 COMMON="$debug -I/tmp/inc -I/tmp/inc/ogles2 -Wno-error=array-bounds"
-# The file that sees interfaces/mesa.h needs Mesa's GL headers; every other
-# file needs MiniGL's. The Vulkan SDK reaches only SDL_os4vulkanlib.c, through
-# the Makefile's VULKAN_SDK.
-MESA_CC="ppc-amigaos-gcc $COMMON -I$sdk/include/include_h -I$sdk/local/common/include/Mesa -I$sdk/local/common/include"
+# The file that sees interfaces/mesa.h needs Mesa's GL headers, which the
+# image's SDK carries; every other file needs MiniGL's. The Vulkan SDK reaches
+# only SDL_os4vulkanlib.c, through the Makefile's VULKAN_SDK.
+MESA_CC="ppc-amigaos-gcc $COMMON -I$S/local/common/include/mesa"
 MGL_CC="ppc-amigaos-gcc $COMMON -I$S/local/common/include/MiniGL"
 MK="make -f Makefile.amigaos4 VULKAN_SDK=$sdk"
 
