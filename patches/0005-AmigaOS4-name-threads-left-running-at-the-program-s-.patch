@@ -1,0 +1,49 @@
+From 29a821edad779ec729c8b9e71440ec8b5158abb8 Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Tue, 15 Dec 2026 00:33:15 +0000
+Subject: [PATCH] AmigaOS4: name threads left running at the program's end
+
+At the program's end the thread subsystem signals its child threads
+and waits two seconds for them. A thread still running after that
+outlives the program: its code and data are freed under it and it
+crashes, with nothing on the debug output to say why. Name each such
+thread on the debug output in every build, not only in DEBUG ones.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LyMuQHVNLY6bXP7Gwp5mF2
+---
+ src/thread/amigaos4/SDL_systhread.c | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/src/thread/amigaos4/SDL_systhread.c b/src/thread/amigaos4/SDL_systhread.c
+index 3935e2b..4d10f6a 100644
+--- a/src/thread/amigaos4/SDL_systhread.c
++++ b/src/thread/amigaos4/SDL_systhread.c
+@@ -114,16 +114,21 @@ static BOOL OS4_WaitForChildThreads(void)
+     // Log hanging threads. They may crash when SDL is gone but at least user
+     // should get a crash log then
+     if (i == 100) {
+-#ifdef DEBUG
++        // A thread still running here outlives the program: its code and data
++        // are freed under it and it crashes. Name each one on the debug output
++        // in every build, so the crash that follows can be traced to the
++        // program that left it running.
+         IExec->MutexObtain(control.children.mutex);
+ 
+         for (iter = control.children.list.mlh_Head; iter->mln_Succ; iter = iter->mln_Succ) {
+             OS4_ThreadNode *node = (OS4_ThreadNode *)iter;
+-            dprintf("%s didn't exit on time\n", ((struct Node *)node->task)->ln_Name);
++            IExec->DebugPrintF("[SDL] %s did not end within 2 seconds of the program's end; "
++                               "it keeps running while the program is unloaded. The program "
++                               "must end its threads (SDL_WaitThread) before it exits.\n",
++                               ((struct Node *)node->task)->ln_Name);
+         }
+ 
+         IExec->MutexRelease(control.children.mutex);
+-#endif
+         return FALSE;
+     }
+ 
+-- 
+2.49.0.windows.1
+

@@ -36,8 +36,10 @@ submitted upstream.
   `libvulkan.a` gets its own `vkGetInstanceProcAddr` back from
   `SDL_Vulkan_GetVkGetInstanceProcAddr()`, so the program and SDL agree on the
   pointer (FFmpeg's Vulkan code checks this).
-- Fixes found along the way: windows kept within their screen, and screen
-  mode refresh rates.
+- Fixes found along the way: windows kept within their screen, screen mode
+  refresh rates, and threads still running at the program's end named on the
+  debug output in every build (such a thread crashes once the program is
+  unloaded).
 
 `vulkan.library` is opened only when an application asks for Vulkan, so a
 program that doesn't use Vulkan runs as before, with or without the library
