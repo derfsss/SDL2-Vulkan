@@ -1,0 +1,51 @@
+From 30f02cef7e4b3be8a437f1cb3f575ca92a6d25ea Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Tue, 15 Dec 2026 09:51:01 +0000
+Subject: [PATCH] AmigaOS4: unload a Vulkan loader the program left loaded at
+ video quit
+
+A program that calls SDL_Vulkan_LoadLibrary itself and never calls
+SDL_Vulkan_UnloadLibrary (vkQuake) keeps the loader count above zero,
+so destroying its window does not unload the loader, and SDL_VideoQuit
+frees the video device without unloading it. On other platforms the
+process's exit drops the loader. On AmigaOS vulkan.library stays open
+after the program ends, and its last Close, where it destroys the
+instances a program left, never runs: the program's device, swapchain
+and their threads stay behind.
+
+OS4_VideoQuit now unloads a loader that is still loaded. SDL_VideoQuit
+destroys the windows first, so the surfaces are gone by then.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LyMuQHVNLY6bXP7Gwp5mF2
+---
+ src/video/amigaos4/SDL_os4video.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/src/video/amigaos4/SDL_os4video.c b/src/video/amigaos4/SDL_os4video.c
+index 135508d..7a22967 100644
+--- a/src/video/amigaos4/SDL_os4video.c
++++ b/src/video/amigaos4/SDL_os4video.c
+@@ -644,6 +644,19 @@ void OS4_VideoQuit(_THIS)
+ {
+     dprintf("Called\n");
+ 
++#if defined(SDL_VIDEO_VULKAN)
++    /* A program that loaded the Vulkan loader itself (SDL_Vulkan_LoadLibrary)
++       and never unloaded it still holds vulkan.library here. On other
++       platforms the process's exit drops the loader; on AmigaOS nothing
++       closes the library for the program, and the program's last Close of it
++       is where vulkan.library destroys the instances the program left. */
++    if (_this->vulkan_config.loader_loaded > 0) {
++        dprintf("Unloading the Vulkan loader the program left loaded\n");
++        OS4_Vulkan_UnloadLibrary(_this);
++        _this->vulkan_config.loader_loaded = 0;
++    }
++#endif
++
+     OS4_QuitMouse(_this);
+     OS4_QuitKeyboard(_this);
+     OS4_QuitModes(_this);
+-- 
+2.49.0.windows.1
+
