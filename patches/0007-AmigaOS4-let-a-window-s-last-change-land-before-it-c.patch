@@ -1,0 +1,143 @@
+From edf8a4ae935c94ceaee43ffa4891ce98caf82f78 Mon Sep 17 00:00:00 2001
+From: Richard Gibbs <rich_gibbs@hotmail.com>
+Date: Fri, 25 Dec 2026 14:28:08 +0000
+Subject: [PATCH] AmigaOS4: let a window's last change land before it closes
+
+Intuition changes a window's box later, from its input handler. When the
+window is closed first and the next one opens at the same address, as going
+to full screen does, the change is made to the new window: a full screen
+game got a 1280x720 window on its 1920x1080 screen and could not create a
+swapchain for it.
+
+A window's pending size or position change is now waited for before it
+closes, for up to half a second. A request for the box the window already
+has is not sent, as nothing would show when it has been carried out.
+
+In a test outside SDL, 57 of 60 windows opened this way got the closed
+window's box; with the wait, none did.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LyMuQHVNLY6bXP7Gwp5mF2
+---
+ src/video/amigaos4/SDL_os4window.c | 76 ++++++++++++++++++++++++++----
+ src/video/amigaos4/SDL_os4window.h |  3 ++
+ 2 files changed, 69 insertions(+), 10 deletions(-)
+
+diff --git a/src/video/amigaos4/SDL_os4window.c b/src/video/amigaos4/SDL_os4window.c
+index 7764c8c..1fd6bf2 100644
+--- a/src/video/amigaos4/SDL_os4window.c
++++ b/src/video/amigaos4/SDL_os4window.c
+@@ -644,6 +644,70 @@ void OS4_SetWindowTitle(_THIS, SDL_Window *window)
+     }
+ }
+ 
++// Intuition changes a window's box later, from its input handler. If the window
++// closes first and the next one gets the same address, the change is made to the
++// new window: a full screen window ends up with the size and place of the window
++// it replaced. So a window closes only when its last change has landed. For that
++// to be seen, a change is asked for only if it differs from the box the window
++// has. It takes up to a tenth of a second; the limit is for a box that Intuition
++// did not grant.
++static SDL_bool
++OS4_WindowHasBox(const struct Window *syswin, const SDL_Rect *box)
++{
++    return syswin->LeftEdge == box->x && syswin->TopEdge == box->y &&
++           syswin->Width == box->w && syswin->Height == box->h;
++}
++
++static SDL_bool
++OS4_IsBoxPending(const SDL_WindowData *data)
++{
++    return data->requestedBoxTicks && !OS4_WindowHasBox(data->syswin, &data->requestedBox) &&
++           !SDL_TICKS_PASSED(SDL_GetTicks(), data->requestedBoxTicks + 500);
++}
++
++static void
++OS4_WaitForRequestedBox(SDL_WindowData *data)
++{
++    while (OS4_IsBoxPending(data)) {
++        IDOS->Delay(1);
++    }
++    data->requestedBoxTicks = 0;
++}
++
++static void
++OS4_RequestBox(SDL_WindowData *data, int x, int y, int w, int h)
++{
++    const SDL_Rect box = {
++        x, y,
++        w + data->syswin->BorderLeft + data->syswin->BorderRight,
++        h + data->syswin->BorderTop + data->syswin->BorderBottom
++    };
++
++    if (OS4_WindowHasBox(data->syswin, &box)) {
++        // An earlier change may still be on its way
++        OS4_WaitForRequestedBox(data);
++        if (OS4_WindowHasBox(data->syswin, &box)) {
++            return;
++        }
++    } else if (OS4_IsBoxPending(data) && SDL_RectEquals(&box, &data->requestedBox)) {
++        return;
++    }
++
++    data->requestedBox = box;
++    data->requestedBoxTicks = SDL_max(1, SDL_GetTicks());
++
++    LONG ret = IIntuition->SetWindowAttrs(data->syswin,
++                                          WA_Left, x,
++                                          WA_Top, y,
++                                          WA_InnerWidth, w,
++                                          WA_InnerHeight, h,
++                                          TAG_DONE);
++
++    if (ret) {
++        dprintf("SetWindowAttrs() returned %ld\n", ret);
++    }
++}
++
+ void OS4_SetWindowBox(_THIS, SDL_Window *window)
+ {
+     SDL_WindowData *data = window->driverdata;
+@@ -675,16 +739,7 @@ void OS4_SetWindowBox(_THIS, SDL_Window *window)
+             y = SDL_clamp(y, 0, SDL_max(0, screen->Height - (h + bordersH)));
+         }
+ 
+-        LONG ret = IIntuition->SetWindowAttrs(data->syswin,
+-                                              WA_Left, x,
+-                                              WA_Top, y,
+-                                              WA_InnerWidth, w,
+-                                              WA_InnerHeight, h,
+-                                              TAG_DONE);
+-
+-        if (ret) {
+-            dprintf("SetWindowAttrs() returned %ld\n", ret);
+-        }
++        OS4_RequestBox(data, x, y, w, h);
+ 
+         if (w != window->w || h != window->h) {
+             SDL_SendWindowEvent(window, SDL_WINDOWEVENT_RESIZED, w, h);
+@@ -846,6 +901,7 @@ OS4_CloseWindow(_THIS, SDL_Window *sdlwin)
+         OS4_Vulkan_DetachWindow(sdlwin);
+ #endif
+ 
++        OS4_WaitForRequestedBox(data);
+         OS4_CloseSystemWindow(_this, SDL_GetDisplayForWindow(sdlwin), data->syswin);
+         data->syswin = NULL;
+ 
+diff --git a/src/video/amigaos4/SDL_os4window.h b/src/video/amigaos4/SDL_os4window.h
+index 6147444..0ac7ee9 100644
+--- a/src/video/amigaos4/SDL_os4window.h
++++ b/src/video/amigaos4/SDL_os4window.h
+@@ -56,6 +56,9 @@ typedef struct
+ 
+     Uint32 pointerGrabTicks;
+ 
++    SDL_Rect requestedBox; // the last box asked of Intuition, with borders
++    Uint32 requestedBoxTicks; // when, 0 if none
++
+     void *glContext; // Common for MiniGL/OGLES2/Mesa
+ 
+ #ifdef SDL_VIDEO_OPENGL // MiniGL only
+-- 
+2.49.0.windows.1
+

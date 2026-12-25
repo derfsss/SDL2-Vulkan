@@ -110,6 +110,7 @@ More detail is in `docs/README-amigaos4.md` in the patched tree.
 | 0004 | Build Vulkan by default in this repository |
 | 0005 | Name threads left running at the program's end |
 | 0006 | Unload a Vulkan loader the program left loaded at video quit |
+| 0007 | Let a window's last change land before it closes |
 
 Patch 0001 leaves Vulkan off unless `VULKAN=1` is given, as an upstream
 change would; 0004 turns it on for this repository.
@@ -121,7 +122,7 @@ git -C SDL fetch origin
 git -C SDL checkout origin/SDL2
 ./apply-patches.sh                     # fix any patch that no longer applies
 # after fixing, in build/SDL: git am --continue, then
-git -C build/SDL format-patch -o ../../patches HEAD~6    # 6 = number of patches
+git -C build/SDL format-patch -o ../../patches HEAD~7    # 7 = number of patches
 git add SDL patches
 git commit -m "Update to AmigaPorts/SDL <commit>"
 ```
